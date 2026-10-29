@@ -1,0 +1,54 @@
+# Copy to azure-pipelines.yml in your repository, or add the resources block and the two jobs to the one you have.
+# Replace acme with your organisation's slug in Valystrum, and github-valystrum with the name of your GitHub service
+# connection. Setup: README.md.
+trigger:
+  branches:
+    include:
+      - main
+
+# GitHub repositories: pull request validation for every target branch. Azure Repos uses a build validation branch
+# policy instead (README.md).
+pr:
+  branches:
+    include:
+      - "*"
+
+resources:
+  repositories:
+    - repository: valystrum
+      type: github
+      name: valystrum/valystrum-azure-pipelines
+      ref: refs/tags/v1.0.0
+      endpoint: github-valystrum
+
+pool:
+  vmImage: ubuntu-latest
+
+jobs:
+  - job: valystrum_security_scan
+    displayName: Valystrum security scan
+    steps:
+      - checkout: self
+        # The scan compares the change with its base; a shallow clone has no base to compare with.
+        fetchDepth: 0
+      - template: templates/security-scan.yml@valystrum
+        parameters:
+          url: https://app.valystrum.io/api/v1/acme/pipeline/scan
+          defaultBranch: main   # your repository's default branch
+
+  - job: valystrum_sbom
+    displayName: Valystrum SBOM
+    # The whole repository from the default branch only, so complete never removes what another branch dropped.
+    condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'), ne(variables['Build.Reason'], 'PullRequest'))
+    steps:
+      - checkout: self
+      - task: NodeTool@0
+        inputs:
+          versionSpec: "26.13.0"   # your project's Node version
+      # The CycloneDX generator reads the INSTALLED dependency tree, not the lockfile alone.
+      - script: npm ci --ignore-scripts --no-audit --no-fund
+        displayName: Install dependencies
+      - template: templates/sbom.yml@valystrum
+        parameters:
+          url: https://app.valystrum.io/api/v1/acme/sbom/ingest
+          complete: true
