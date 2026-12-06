@@ -18,7 +18,7 @@ resources:
     - repository: valystrum
       type: github
       name: valystrum/valystrum-azure-pipelines
-      ref: refs/tags/v1.0.0
+      ref: refs/tags/v2.0.0
       endpoint: github-valystrum
 
 pool:
